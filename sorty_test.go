@@ -377,8 +377,9 @@ var stNames = [4]string{"sorty-1", "sorty-2", "sorty-3", "sorty-4"}
 // return sum of sortU4() durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurU4(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(stNames[MaxGor-1], nil, SortSlice, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(stNames[maxGor-1], nil, SortSlice, compStd)
 	}
 	return
 }
@@ -390,8 +391,9 @@ func U4toF4(buf []uint32) any {
 // return sum of sortF4() durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurF4(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(stNames[MaxGor-1], U4toF4, SortSlice, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(stNames[maxGor-1], U4toF4, SortSlice, compStd)
 	}
 	return
 }
@@ -423,8 +425,9 @@ func implantS(buf []uint32) any {
 // return sum of sortS() durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurS(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(stNames[MaxGor-1], implantS, SortSlice, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(stNames[maxGor-1], implantS, SortSlice, compStd)
 	}
 	return
 }
@@ -451,8 +454,9 @@ func implantB(buf []uint32) any {
 // return sum of sortB() durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurB(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(stNames[MaxGor-1], implantB, SortSlice, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(stNames[maxGor-1], implantB, SortSlice, compStd)
 	}
 	return
 }
@@ -480,8 +484,9 @@ func implantLenS(buf []uint32) any {
 // return sum of sortLenS() durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurLenS(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(stNames[MaxGor-1], implantLenS, SortLen, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(stNames[maxGor-1], implantLenS, SortLen, compStd)
 	}
 	return
 }
@@ -509,8 +514,9 @@ func implantLenB(buf []uint32) any {
 // return sum of sortLenB() durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurLenB(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(stNames[MaxGor-1], implantLenB, SortLen, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(stNames[maxGor-1], implantLenB, SortLen, compStd)
 	}
 	return
 }
@@ -590,8 +596,9 @@ var sLswNames = [4]string{"sortyLsw-1", "sortyLsw-2", "sortyLsw-3", "sortyLsw-4"
 // return sum of Sort([]uint32) durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurLswU4(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(sLswNames[MaxGor-1], nil, sortLsw, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(sLswNames[maxGor-1], nil, sortLsw, compStd)
 	}
 	return
 }
@@ -599,8 +606,9 @@ func sumDurLswU4(compStd bool) (sum float64) {
 // return sum of Sort([]float32) durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurLswF4(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(sLswNames[MaxGor-1], U4toF4, sortLsw, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(sLswNames[maxGor-1], U4toF4, sortLsw, compStd)
 	}
 	return
 }
@@ -608,8 +616,9 @@ func sumDurLswF4(compStd bool) (sum float64) {
 // return sum of Sort([]string) durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurLswS(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(sLswNames[MaxGor-1], implantS, sortLsw, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(sLswNames[maxGor-1], implantS, sortLsw, compStd)
 	}
 	return
 }
@@ -617,8 +626,9 @@ func sumDurLswS(compStd bool) (sum float64) {
 // return sum of Sort([][]byte) durations for 1..maxMaxGor goroutines
 // optionally compare with standard sort.Slice
 func sumDurLswB(compStd bool) (sum float64) {
-	for MaxGor = 1; MaxGor <= maxMaxGor; MaxGor++ {
-		sum += medianCpstCompare(sLswNames[MaxGor-1], implantB, sortLsw, compStd)
+	for maxGor := 1; maxGor <= maxMaxGor; maxGor++ {
+		SetMaxGor(maxGor)
+		sum += medianCpstCompare(sLswNames[maxGor-1], implantB, sortLsw, compStd)
 	}
 	return
 }

@@ -71,8 +71,8 @@ isort:
 func gLongF[S ~[]T, T sb.Float](ar S, sv *syncVar) {
 	longF(ar, sv)
 
-	if atomic.AddUint64(&sv.nGor, ^uint64(0)) == 0 { // decrease goroutine counter
-		sv.done <- 0 // we are the last, all done
+	if atomic.AddUint32(&sv.nGor, ^uint32(0)) == 0 {
+		sv.done <- 0 // last worker, wake the waiting caller
 	}
 }
 
@@ -107,24 +107,23 @@ start:
 		return
 	}
 
-	// max goroutines? not atomic but good enough
-	if sv == nil || gorFull(sv) {
+	// reserve a worker slot, or continue in this goroutine
+	if sv == nil || !reserveGor(sv) {
 		longF(aq, sv) // recurse on the shorter range
 		goto start
 	}
 
 	// new-goroutine sort on the longer range only when
 	// both ranges are big and max goroutines is not exceeded
-	atomic.AddUint64(&sv.nGor, 1) // increase goroutine counter
 	go gLongF(ar, sv)
 	ar = aq
 	goto start
 }
 
-// sortF concurrently sorts ar in ascending order.
+// sortFMG concurrently sorts ar in ascending order.
 //
 //go:nosplit
-func sortF[S ~[]T, T sb.Float](ar S) {
+func sortFMG[S ~[]T, T sb.Float](ar S, limit uint32) {
 	l, h := 0, len(ar)-1
 	if NaNoption == NaNlarge { // move NaNs to the end
 		for l <= h {
@@ -158,7 +157,7 @@ func sortF[S ~[]T, T sb.Float](ar S) {
 		ar = ar[l:]
 	}
 
-	if len(ar) < 2*(MaxLenRec+1) || MaxGor <= 1 {
+	if len(ar) < 2*(MaxLenRec+1) || limit <= 1 {
 
 		if len(ar) > MaxLenRec { // single-goroutine sorting
 			longF(ar, nil)
@@ -171,9 +170,8 @@ func sortF[S ~[]T, T sb.Float](ar S) {
 	}
 
 	// create channel only when concurrent partitioning & sorting
-	sv := syncVar{1, // number of goroutines including this
-		make(chan int)} // end signal
-	for {
+	sv := syncVar{nGor: 1, maxGor: limit, done: make(chan int)}
+	for reserveGor(&sv) {
 		// concurrent dual partitioning with done
 		_, pv := pivotO(ar, nsConc-1) // median-of-n pivot
 		k := partConO(ar, pv, sv.done)
@@ -189,17 +187,19 @@ func sortF[S ~[]T, T sb.Float](ar S) {
 
 		// handle shorter range
 		if len(aq) > MaxLenRec {
-			atomic.AddUint64(&sv.nGor, 1) // increase goroutine counter
+			// Transfer the completed partition worker's slot to this sort.
 			go gLongF(aq, &sv)
-
-		} else if len(aq) > MaxLenIns {
-			shortF(aq)
 		} else {
-			insertionO(aq)
+			atomic.AddUint32(&sv.nGor, ^uint32(0)) // release partition worker's slot
+			if len(aq) > MaxLenIns {
+				shortF(aq)
+			} else {
+				insertionO(aq)
+			}
 		}
 
-		// longer range big enough? max goroutines?
-		if len(ar) < 2*(MaxLenRec+1) || gorFull(&sv) {
+		// longer range big enough?
+		if len(ar) < 2*(MaxLenRec+1) {
 			break
 		}
 		// dual partition longer range
@@ -207,7 +207,5 @@ func sortF[S ~[]T, T sb.Float](ar S) {
 
 	longF(ar, &sv) // we know len(ar) > MaxLenRec
 
-	if atomic.AddUint64(&sv.nGor, ^uint64(0)) != 0 { // decrease goroutine counter
-		<-sv.done // we are not the last, wait
-	}
+	waitGor(&sv)
 }

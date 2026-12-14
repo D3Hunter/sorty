@@ -10,6 +10,33 @@ sorty.SortSlice(native_slice) // []int, []float64, []string etc. in ascending or
 sorty.SortLen(len_slice)      // []string or [][]T 'by length' in ascending order
 sorty.Sort(n, lesswap)        // lesswap() based
 ```
+Use the `MG` variants to choose an `int` goroutine limit for a single sort:
+```go
+sorty.SortSliceMG(native_slice, 2)
+sorty.SortLenMG(len_slice, 1)
+sorty.SortMG(n, lesswap, 4)
+```
+The limit includes the caller and is clamped to the public bounds `GorLow` (1)
+and `GorHigh` (1024), without panicking. A limit of 1 or less disables concurrency.
+Each call retains its own limit, so concurrent sorts can use different settings.
+The limit counts active sorting goroutines, including partition workers and the
+caller while it sorts. Once the caller finishes its own work, its slot can be
+reused while it waits for the remaining workers; that waiting caller can be one
+additional goroutine.
+
+Set the default for subsequent `Sort`, `SortSlice`, and `SortLen` calls with:
+```go
+sorty.SetMaxGor(4) // default is 3; uses the same bounds as the MG variants
+```
+`SetMaxGor` is safe to call concurrently with sorting. Each default sort snapshots
+the setting when it starts; changing it does not affect an ongoing sort. The
+original sort functions retain their non-variadic signatures, including when
+assigned to function variables.
+
+The exported `MaxGor` variable has been removed. Replace assignments such as
+`sorty.MaxGor = 4` with `sorty.SetMaxGor(4)`. Code that still refers to the old
+variable will fail to compile until it is migrated.
+
 If you have a pair of `Less()` and `Swap()`, then you can trivially write your
 [`lesswap()`](https://pkg.go.dev/github.com/jfcg/sorty/v2#Sort) and sort your generic
 collections using multiple CPU cores quickly.
@@ -26,11 +53,11 @@ sorty also natively sorts any type equivalent to `[]string` or `[][]T` (for any 
 sorty is stable (as in version), well-tested and pretty careful with resources & performance:
 - `lesswap()` operates [**faster**](https://github.com/lynxkite/lynxkite/pull/141#issuecomment-779673635)
 than [`sort.Interface`](https://pkg.go.dev/sort#Interface) on generic collections.
-- For each `Sort*()` call, sorty uses up to [`MaxGor`](https://pkg.go.dev/github.com/jfcg/sorty/v2#pkg-variables)
-concurrent goroutines (3 by default including caller) and up to one channel.
+- For each `Sort*()` call, sorty uses the supplied goroutine limit or the default
+set by [`SetMaxGor`](https://pkg.go.dev/github.com/jfcg/sorty/v2#SetMaxGor)
+(3 initially, including caller) and up to one channel.
 - Goroutines and channel are created/used **only when necessary**.
-- `MaxGor ≤ 1` (or a short input) yields single-goroutine sorting: no goroutines or channel will be created.
-- `MaxGor` can be changed live, even during ongoing `Sort*()` calls.
+- A goroutine limit of 1 (or a short input) yields single-goroutine sorting: no goroutines or channel will be created.
 - [`MaxLen*`](https://pkg.go.dev/github.com/jfcg/sorty/v2#pkg-constants) parameters are
 tuned to get the best performance, see below.
 - sorty can handle [NaNs](https://en.wikipedia.org/wiki/NaN) with [`NaNoption`](https://pkg.go.dev/github.com/jfcg/sorty/v2#pkg-variables).

@@ -61,8 +61,8 @@ isort:
 func gLongI[S ~[]T, T sb.Integer](ar S, sv *syncVar) {
 	longI(ar, sv)
 
-	if atomic.AddUint64(&sv.nGor, ^uint64(0)) == 0 { // decrease goroutine counter
-		sv.done <- 0 // we are the last, all done
+	if atomic.AddUint32(&sv.nGor, ^uint32(0)) == 0 {
+		sv.done <- 0 // last worker, wake the waiting caller
 	}
 }
 
@@ -97,26 +97,25 @@ start:
 		return
 	}
 
-	// max goroutines? not atomic but good enough
-	if sv == nil || gorFull(sv) {
+	// reserve a worker slot, or continue in this goroutine
+	if sv == nil || !reserveGor(sv) {
 		longI(aq, sv) // recurse on the shorter range
 		goto start
 	}
 
 	// new-goroutine sort on the longer range only when
 	// both ranges are big and max goroutines is not exceeded
-	atomic.AddUint64(&sv.nGor, 1) // increase goroutine counter
 	go gLongI(ar, sv)
 	ar = aq
 	goto start
 }
 
-// sortI concurrently sorts ar in ascending order.
+// sortIMG concurrently sorts ar in ascending order.
 //
 //go:nosplit
-func sortI[S ~[]T, T sb.Integer](ar S) {
+func sortIMG[S ~[]T, T sb.Integer](ar S, limit uint32) {
 
-	if len(ar) < 2*(MaxLenRec+1) || MaxGor <= 1 {
+	if len(ar) < 2*(MaxLenRec+1) || limit <= 1 {
 
 		if len(ar) > MaxLenRec { // single-goroutine sorting
 			longI(ar, nil)
@@ -129,9 +128,8 @@ func sortI[S ~[]T, T sb.Integer](ar S) {
 	}
 
 	// create channel only when concurrent partitioning & sorting
-	sv := syncVar{1, // number of goroutines including this
-		make(chan int)} // end signal
-	for {
+	sv := syncVar{nGor: 1, maxGor: limit, done: make(chan int)}
+	for reserveGor(&sv) {
 		// concurrent dual partitioning with done
 		pv := pivotI(ar, nsConc) // median-of-n pivot
 		k := partConO(ar, pv, sv.done)
@@ -147,17 +145,19 @@ func sortI[S ~[]T, T sb.Integer](ar S) {
 
 		// handle shorter range
 		if len(aq) > MaxLenRec {
-			atomic.AddUint64(&sv.nGor, 1) // increase goroutine counter
+			// Transfer the completed partition worker's slot to this sort.
 			go gLongI(aq, &sv)
-
-		} else if len(aq) > MaxLenIns {
-			shortI(aq)
 		} else {
-			insertionO(aq)
+			atomic.AddUint32(&sv.nGor, ^uint32(0)) // release partition worker's slot
+			if len(aq) > MaxLenIns {
+				shortI(aq)
+			} else {
+				insertionO(aq)
+			}
 		}
 
-		// longer range big enough? max goroutines?
-		if len(ar) < 2*(MaxLenRec+1) || gorFull(&sv) {
+		// longer range big enough?
+		if len(ar) < 2*(MaxLenRec+1) {
 			break
 		}
 		// dual partition longer range
@@ -165,7 +165,5 @@ func sortI[S ~[]T, T sb.Integer](ar S) {
 
 	longI(ar, &sv) // we know len(ar) > MaxLenRec
 
-	if atomic.AddUint64(&sv.nGor, ^uint64(0)) != 0 { // decrease goroutine counter
-		<-sv.done // we are not the last, wait
-	}
+	waitGor(&sv)
 }

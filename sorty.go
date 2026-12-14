@@ -19,21 +19,45 @@ package sorty
 
 import (
 	"reflect"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/jfcg/sixb/v3"
 )
 
-// MaxGor is the maximum number of goroutines (including caller) that can be
-// concurrently used for sorting per Sort*() call. MaxGor can be changed live, even
-// during ongoing Sort*() calls. MaxGor ≤ 1 (or a short input) yields single-goroutine
-// sorting: sorty will not create any goroutines or channel.
-var MaxGor uint64 = 3
+const (
+	// GorLow is the minimum active sorting goroutine limit, including the caller.
+	GorLow = 1
+	// GorHigh is the maximum active sorting goroutine limit, including the caller.
+	GorHigh = 1024
+)
+
+var _maxGor uint32 = 3
+
+func clampMaxGor(maxGor int) uint32 {
+	return uint32(min(max(maxGor, GorLow), GorHigh))
+}
+
+// SetMaxGor sets the default active sorting goroutine limit for [Sort],
+// [SortSlice] and [SortLen]. The initial default is 3. Values are clamped to the
+// range from [GorLow] to [GorHigh]. A limit of 1 (or a short input) sorts without
+// creating any goroutines or channel.
+//
+// The limit includes partition workers and the caller while it is sorting.
+// Once the caller finishes sorting, its slot can be reused while it waits for
+// the remaining workers, so there may be one additional waiting goroutine.
+//
+// SetMaxGor is safe to call concurrently with sorting. Each sorting call keeps
+// the default in effect when it starts; changes apply to subsequent calls.
+// Use [SortMG], [SortSliceMG] or [SortLenMG] to set a limit for an individual call.
+func SetMaxGor(maxGor int) {
+	atomic.StoreUint32(&_maxGor, clampMaxGor(maxGor))
+}
 
 func init() {
-	if !(4097 > MaxGor && MaxGor > 0 && MaxLenRec > MaxLenRecFC && MaxLenRecFC >
+	if !(MaxLenRec > MaxLenRecFC && MaxLenRecFC >
 		2*MaxLenIns && MaxLenIns > MaxLenInsFC && MaxLenInsFC > 2*nsShort) {
-		panic("sorty: check your MaxGor/MaxLen* values")
+		panic("sorty: check your MaxLen* values")
 	}
 }
 
@@ -79,16 +103,27 @@ func Search(n int, fn func(int) bool) int {
 
 // synchronization variables for [g]long*()
 type syncVar struct {
-	nGor uint64   // number of sorting goroutines
-	done chan int // end signal
+	nGor   uint32   // number of active sorting goroutines, including the caller
+	maxGor uint32   // maximum number of active sorting goroutines per call
+	done   chan int // partition result or final completion signal
 }
 
-// gorFull returns true if goroutine quota is full, inlined
-//
-//go:norace
-func gorFull(sv *syncVar) bool {
-	mg := MaxGor
-	return sv.nGor >= mg
+// reserveGor atomically reserves a worker slot within this call's limit.
+func reserveGor(sv *syncVar) bool {
+	for n := atomic.LoadUint32(&sv.nGor); n < sv.maxGor; n = atomic.LoadUint32(&sv.nGor) {
+		if atomic.CompareAndSwapUint32(&sv.nGor, n, n+1) {
+			return true
+		}
+	}
+	return false
+}
+
+// waitGor releases the caller's slot once it stops sorting. The last active
+// sorting goroutine brings the count to zero; if it is a worker, it signals done.
+func waitGor(sv *syncVar) {
+	if atomic.AddUint32(&sv.nGor, ^uint32(0)) != 0 {
+		<-sv.done
+	}
 }
 
 const (
